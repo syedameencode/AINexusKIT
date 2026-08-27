@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+html,
+body {
+  background-color: #0a1420;
+  color: #e7eef5;
+}
+
+body {
+  font-family: var(--font-body), ui-sans-serif, sans-serif;
+  background-image:
+    linear-gradient(rgba(47, 211, 192, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(47, 211, 192, 0.035) 1px, transparent 1px);
+  background-size: 42px 42px;
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(47, 211, 192, 0.35);
+  color: #ffffff;
+}
+
+/* Slim instrumentation-style scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #223349;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2fd3c0;
+}
+
+/* Range slider — styled to look like a physical throttle control */
+input[type="range"].aqua-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2fd3c0 var(--fill, 50%), #1e2f42 var(--fill, 50%));
+  outline: none;
+}
+input[type="range"].aqua-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #e7eef5;
+  border: 3px solid #2fd3c0;
+  cursor: pointer;
+  box-shadow: 0 0 0 4px rgba(47, 211, 192, 0.15);
+}
+input[type="range"].aqua-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #e7eef5;
+  border: 3px solid #2fd3c0;
+  cursor: pointer;
+}
+
+/* Corner tick "instrument bezel" utility used across panels */
+.instrument-panel {
+  position: relative;
+  border: 1px solid #1e2f42;
+  background: #0f1b2e;
+}
+.instrument-panel::before,
+.instrument-panel::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: rgba(47, 211, 192, 0.45);
+  pointer-events: none;
+}
+.instrument-panel::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1px solid;
+  border-left: 1px solid;
+}
+.instrument-panel::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1px solid;
+  border-right: 1px solid;
+}

@@ -1,0 +1,140 @@
+{
+  "water_supply": {
+    "tank_capacity": 500000.0,
+    "current_tank_level": 380000.0,
+    "daily_available_supply": 220000.0,
+    "distribution_schedule": "Daily 05:30 - 09:30 & 16:30 - 18:30 (Morning/Evening Shifts)"
+  },
+  "areas": [
+    {
+      "area_id": "kg_01",
+      "name": "Kangeyam Govt Hospital & Medical Ward",
+      "number_of_households": 850,
+      "population": 3800,
+      "priority_level": 5,
+      "minimum_required_quantity": 14000.0,
+      "previous_consumption": 19500.0,
+      "average_consumption": 20000.0,
+      "seasonal_demand": 1.10,
+      "lat": 11.0055,
+      "lng": 77.5645
+    },
+    {
+      "area_id": "kg_02",
+      "name": "Kangeyam Town Central (Bazaar/Bus Stand)",
+      "number_of_households": 3200,
+      "population": 14000,
+      "priority_level": 3,
+      "minimum_required_quantity": 22000.0,
+      "previous_consumption": 34000.0,
+      "average_consumption": 35000.0,
+      "seasonal_demand": 1.15,
+      "lat": 11.0020,
+      "lng": 77.5670
+    },
+    {
+      "area_id": "kg_03",
+      "name": "Chennimalai Road Residential Colony",
+      "number_of_households": 2800,
+      "population": 12500,
+      "priority_level": 3,
+      "minimum_required_quantity": 18000.0,
+      "previous_consumption": 28000.0,
+      "average_consumption": 30000.0,
+      "seasonal_demand": 1.12,
+      "lat": 11.0125,
+      "lng": 77.5720
+    },
+    {
+      "area_id": "kg_04",
+      "name": "Dharapuram Road Commercial Hub",
+      "number_of_households": 1900,
+      "population": 8200,
+      "priority_level": 2,
+      "minimum_required_quantity": 12000.0,
+      "previous_consumption": 22000.0,
+      "average_consumption": 24000.0,
+      "seasonal_demand": 1.08,
+      "lat": 10.9910,
+      "lng": 77.5610
+    },
+    {
+      "area_id": "kg_05",
+      "name": "Arisipalayam Weavers & Low-Income Colony",
+      "number_of_households": 4500,
+      "population": 19000,
+      "priority_level": 4,
+      "minimum_required_quantity": 26000.0,
+      "previous_consumption": 29000.0,
+      "average_consumption": 32000.0,
+      "seasonal_demand": 1.20,
+      "lat": 10.9980,
+      "lng": 77.5580
+    },
+    {
+      "area_id": "kg_06",
+      "name": "Kangeyam Bull Breeding & Research Station",
+      "number_of_households": 600,
+      "population": 2500,
+      "priority_level": 4,
+      "minimum_required_quantity": 15000.0,
+      "previous_consumption": 21000.0,
+      "average_consumption": 22000.0,
+      "seasonal_demand": 1.25,
+      "lat": 11.0090,
+      "lng": 77.5530
+    },
+    {
+      "area_id": "kg_07",
+      "name": "SIPCOT Industrial & Oil Mill Sector",
+      "number_of_households": 400,
+      "population": 4200,
+      "priority_level": 2,
+      "minimum_required_quantity": 10000.0,
+      "previous_consumption": 26000.0,
+      "average_consumption": 28000.0,
+      "seasonal_demand": 1.05,
+      "lat": 11.0210,
+      "lng": 77.5810
+    },
+    {
+      "area_id": "kg_08",
+      "name": "Govt Higher Secondary School & Civic Ward",
+      "number_of_households": 1500,
+      "population": 6800,
+      "priority_level": 4,
+      "minimum_required_quantity": 16000.0,
+      "previous_consumption": 23000.0,
+      "average_consumption": 25000.0,
+      "seasonal_demand": 1.10,
+      "lat": 11.0070,
+      "lng": 77.5750
+    },
+    {
+      "area_id": "kg_09",
+      "name": "Alambadi Agricultural & Rural Extension",
+      "number_of_households": 2100,
+      "population": 9500,
+      "priority_level": 2,
+      "minimum_required_quantity": 14000.0,
+      "previous_consumption": null,
+      "average_consumption": 27000.0,
+      "seasonal_demand": 1.30,
+      "lat": 10.9850,
+      "lng": 77.5750
+    },
+    {
+      "area_id": "kg_10",
+      "name": "Fire Station & Emergency Utilities Complex",
+      "number_of_households": 300,
+      "population": 1800,
+      "priority_level": 5,
+      "minimum_required_quantity": 11000.0,
+      "previous_consumption": 14800.0,
+      "average_consumption": 15000.0,
+      "seasonal_demand": 1.05,
+      "lat": 11.0010,
+      "lng": 77.5730
+    }
+  ]
+}
