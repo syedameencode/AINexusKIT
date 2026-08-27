@@ -6,20 +6,51 @@
  * during Next.js server-side rendering otherwise.
  */
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import "leaflet/dist/leaflet.css";
-import { CircleMarker, MapContainer, Tooltip, TileLayer } from "react-leaflet";
-import type { ZoneAllocationResult } from "@/lib/types";
+import { CircleMarker, MapContainer, Tooltip, TileLayer, useMap } from "react-leaflet";
+import type { AllocationResult } from "@/app/types";
 
 const KANGEYAM_CENTER: [number, number] = [11.002, 77.567];
+const DEFAULT_ZOOM = 13;
 
 interface LiveZoneMapProps {
-  zones: ZoneAllocationResult[];
-  onZoneClick: (zone: ZoneAllocationResult) => void;
+  zones: AllocationResult[];
+  onZoneClick: (zone: AllocationResult) => void;
   selectedAreaId?: string | null;
+  mapCenter?: [number, number];
+  mapZoom?: number;
 }
 
-function colorForStatus(status: ZoneAllocationResult["status"]) {
+// ── MapUpdater ────────────────────────────────────────────────────────────────
+// Sub-component that uses the useMap() hook to fly to a new center/zoom
+// whenever the parent changes them (e.g. loading Kangeyam preset or custom zones).
+
+function MapUpdater({
+  center,
+  zoom,
+}: {
+  center: [number, number];
+  zoom: number;
+}) {
+  const map = useMap();
+  useEffect(() => {
+    map.flyTo(center, zoom, { duration: 1.5 });
+  }, [center, zoom, map]);
+  return null;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+type ZoneStatus = "fully_met" | "adequate" | "critical";
+
+function deriveStatus(fulfillmentRatio: number): ZoneStatus {
+  if (fulfillmentRatio >= 1.0) return "fully_met";
+  if (fulfillmentRatio >= 0.7) return "adequate";
+  return "critical";
+}
+
+function colorForStatus(status: ZoneStatus) {
   switch (status) {
     case "fully_met":
       return { fill: "#3b82f6", stroke: "#93c5fd", label: "Fully Met" }; // blue
@@ -33,10 +64,19 @@ function colorForStatus(status: ZoneAllocationResult["status"]) {
 
 function radiusForPopulation(population: number) {
   // Scale marker size gently with population so dense sectors read as "bigger asks".
+  // AllocationResult doesn't carry population, so we estimate from priority.
   return Math.max(10, Math.min(26, 8 + population / 400));
 }
 
-export default function LiveZoneMap({ zones, onZoneClick, selectedAreaId }: LiveZoneMapProps) {
+// ── Component ─────────────────────────────────────────────────────────────────
+
+export default function LiveZoneMap({
+  zones,
+  onZoneClick,
+  selectedAreaId,
+  mapCenter = KANGEYAM_CENTER,
+  mapZoom = DEFAULT_ZOOM,
+}: LiveZoneMapProps) {
   const legendItems = useMemo(
     () => [
       { label: "Fully Met (≥100%)", color: "#3b82f6" },
@@ -71,8 +111,8 @@ export default function LiveZoneMap({ zones, onZoneClick, selectedAreaId }: Live
       `}</style>
 
       <MapContainer
-        center={KANGEYAM_CENTER}
-        zoom={13}
+        center={mapCenter}
+        zoom={mapZoom}
         scrollWheelZoom
         zoomControl={true}
         style={{ height: "100%", width: "100%" }}
@@ -82,10 +122,15 @@ export default function LiveZoneMap({ zones, onZoneClick, selectedAreaId }: Live
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
+        {/* Dynamic re-centering when preset/custom data loads */}
+        <MapUpdater center={mapCenter} zoom={mapZoom} />
+
         {zones.map((zone) => {
-          const { fill, stroke } = colorForStatus(zone.status);
+          const status = deriveStatus(zone.fulfillment_ratio);
+          const { fill, stroke } = colorForStatus(status);
           const isSelected = zone.area_id === selectedAreaId;
-          const radius = radiusForPopulation(zone.population);
+          // Estimate visual size from priority; actual population not in AllocationResult
+          const radius = Math.max(10, Math.min(26, 8 + zone.priority_level * 3));
 
           return (
             <CircleMarker
@@ -97,7 +142,7 @@ export default function LiveZoneMap({ zones, onZoneClick, selectedAreaId }: Live
                 fillColor: fill,
                 fillOpacity: 0.75,
                 weight: isSelected ? 3 : 1.5,
-                className: zone.status === "critical" ? "zone-pulse-critical" : undefined,
+                className: status === "critical" ? "zone-pulse-critical" : undefined,
               }}
               eventHandlers={{
                 click: () => onZoneClick(zone),
@@ -106,10 +151,16 @@ export default function LiveZoneMap({ zones, onZoneClick, selectedAreaId }: Live
               <Tooltip direction="top" offset={[0, -radius]} opacity={1}>
                 <div className="font-mono text-xs">
                   <div className="font-semibold">{zone.name}</div>
-                  <div>Priority {zone.priority_level}/5 · Pop. {zone.population.toLocaleString()}</div>
+                  <div>Priority P{zone.priority_level}/5</div>
                   <div>
-                    {zone.allocated_liters.toLocaleString()} L ({Math.round(zone.fulfillment_ratio * 100)}%)
+                    {Math.round(zone.allocated_amount).toLocaleString()} L allocated
+                    ({Math.round(zone.fulfillment_ratio * 100)}% of demand)
                   </div>
+                  {zone.shortage > 0 && (
+                    <div className="text-red-300">
+                      Shortage: {Math.round(zone.shortage).toLocaleString()} L
+                    </div>
+                  )}
                 </div>
               </Tooltip>
             </CircleMarker>
@@ -136,7 +187,7 @@ export default function LiveZoneMap({ zones, onZoneClick, selectedAreaId }: Live
       </div>
 
       <div className="absolute top-3 right-3 z-[1000] rounded-md border border-white/10 bg-[#0b1520]/90 px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-        Kangeyam, Tamil Nadu · {zones.length} zones
+        {zones.length} zones active
       </div>
     </div>
   );

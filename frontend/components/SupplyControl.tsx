@@ -66,7 +66,7 @@ export default function SupplyControl({
       {/* Current Value */}
       <div className="text-center mb-4">
         <span className="text-4xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-cyan-300 via-sky-400 to-blue-400 bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(34,211,238,0.25)]">
-          {supply.toLocaleString()}
+          {supply.toLocaleString("en-US")}
         </span>
         <span className="text-lg text-slate-200 ml-2 font-bold">Liters</span>
       </div>

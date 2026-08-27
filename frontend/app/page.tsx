@@ -1,467 +1,502 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { motion, useSpring, useTransform } from "framer-motion";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
-  Activity,
-  AlertTriangle,
   Droplets,
-  Gauge,
+  Flame,
+  MapPin,
+  PenLine,
   Radio,
-  ShieldCheck,
-  Sliders,
-  Waves,
+  Sparkles,
 } from "lucide-react";
 
+// Child components
 import LiquidTank from "@/components/LiquidTank";
+import SupplyControl from "@/components/SupplyControl";
+import MetricsOverview from "@/components/MetricsOverview";
+import ZoneGrid from "@/components/ZoneGrid";
+import AlertsAndHistory from "@/components/AlertsAndHistory";
 import ExplainModal from "@/components/ExplainModal";
-import { fetchAllocation, fetchExplanation, fetchZones } from "@/lib/api";
-import type { AllocationResponse, ExplainResponse, Zone, ZoneAllocationResult } from "@/lib/types";
+import ImmersiveScrollWater from "@/components/ImmersiveScrollWater";
 
-// react-leaflet touches `window` at import time — must be client-only.
+// Dynamic imports for SSR safety (Leaflet and modal components)
 const LiveZoneMap = dynamic(() => import("@/components/LiveZoneMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center text-sm font-mono text-slate-500">
-      Loading live zone map…
+    <div className="flex h-[460px] w-full items-center justify-center rounded-xl bg-slate-900/60 font-mono text-sm text-slate-400">
+      Loading OpenStreetMap Live Telemetry…
     </div>
   ),
 });
 
-// ---------------------------------------------------------------------------
-// Small shared UI primitives
-// ---------------------------------------------------------------------------
+const CustomInputModal = dynamic(
+  () => import("@/components/CustomInputModal"),
+  { ssr: false }
+);
 
-function AnimatedNumber({
-  value,
-  decimals = 0,
-  suffix = "",
-}: {
-  value: number;
-  decimals?: number;
-  suffix?: string;
-}) {
-  const spring = useSpring(value, { stiffness: 90, damping: 20, mass: 1 });
-  useEffect(() => {
-    spring.set(value);
-  }, [value, spring]);
+const CrisisSimulator = dynamic(
+  () => import("@/components/CrisisSimulator"),
+  { ssr: false }
+);
 
-  const display = useTransform(spring, (v) =>
-    decimals > 0 ? v.toFixed(decimals) + suffix : Math.round(v).toLocaleString("en-IN") + suffix
-  );
+import { api } from "@/app/api-client";
+import type {
+  AllocationResult,
+  AllocateResponse,
+  Area,
+  WaterSupply,
+} from "@/app/types";
+import type { CrisisScenarioPayload } from "@/components/CrisisSimulator";
 
-  return <motion.span>{display}</motion.span>;
-}
+const KANGEYAM_CENTER: [number, number] = [11.002, 77.567];
+const KANGEYAM_ZOOM = 13;
 
-const sectionVariants = {
-  hidden: { opacity: 0, y: 18 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: "easeOut" as const } },
+const DEFAULT_SUPPLY: WaterSupply = {
+  tank_capacity: 500_000,
+  current_tank_level: 350_000,
+  daily_available_supply: 220_000,
+  distribution_schedule: "Daily 05:30 - 09:30 & 16:30 - 18:30 (Morning/Evening Shifts)",
 };
-
-const containerVariants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.12, delayChildren: 0.05 } },
-};
-
-function KpiCard({
-  icon,
-  label,
-  value,
-  decimals = 0,
-  suffix = "",
-  accentClass = "text-white",
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  decimals?: number;
-  suffix?: string;
-  accentClass?: string;
-}) {
-  return (
-    <motion.div variants={sectionVariants} className="instrument-panel rounded-lg p-4">
-      <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-slate-400">
-        {icon}
-        {label}
-      </div>
-      <div className={`mt-2 font-display text-[26px] font-semibold leading-none ${accentClass}`}>
-        <AnimatedNumber value={value} decimals={decimals} suffix={suffix} />
-      </div>
-    </motion.div>
-  );
-}
-
-function fairnessAccent(jfi: number) {
-  if (jfi >= 0.9) return "text-aqua-bright";
-  if (jfi >= 0.75) return "text-amberSignal";
-  return "text-criticalSignal";
-}
-
-function CustomBarTooltip({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  const zoneName = payload[0]?.payload?.fullName ?? label;
-  return (
-    <div className="rounded-md border border-white/10 bg-[#0d1826] px-3 py-2 font-mono text-xs text-slate-200 shadow-xl">
-      <div className="mb-1 font-semibold text-white">{zoneName}</div>
-      {payload.map((p: any) => (
-        <div key={p.dataKey} className="flex items-center gap-2">
-          <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: p.fill }} />
-          {p.name}: {Math.round(p.value).toLocaleString("en-IN")} L
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
 
 export default function Page() {
-  const [zones, setZones] = useState<Zone[]>([]);
-  const [totalSupply, setTotalSupply] = useState<number>(1_000_000);
-  const [allocation, setAllocation] = useState<AllocationResponse | null>(null);
-  const [loadingAllocation, setLoadingAllocation] = useState(true);
+  // ── State ─────────────────────────────────────────────────────────────────
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [waterSupply, setWaterSupply] = useState<WaterSupply>(DEFAULT_SUPPLY);
+  const [allocation, setAllocation] = useState<AllocateResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingPreset, setLoadingPreset] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasInitializedSlider, setHasInitializedSlider] = useState(false);
 
-  const [selectedZone, setSelectedZone] = useState<ZoneAllocationResult | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  // Map view state
+  const [mapCenter, setMapCenter] = useState<[number, number]>(KANGEYAM_CENTER);
+  const [mapZoom, setMapZoom] = useState(KANGEYAM_ZOOM);
+
+  // Modals & Drawers
+  const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [crisisModalOpen, setCrisisModalOpen] = useState(false);
+  const [activeScenarioName, setActiveScenarioName] = useState("Kangeyam Standard Run");
+  const [selectedZoneForExplain, setSelectedZoneForExplain] = useState<AllocationResult | null>(null);
+  const [explainModalOpen, setExplainModalOpen] = useState(false);
   const [explanation, setExplanation] = useState<string | null>(null);
   const [explanationLoading, setExplanationLoading] = useState(false);
-  const [explanationSource, setExplanationSource] = useState<ExplainResponse["source"] | null>(null);
+  const [explanationSource, setExplanationSource] = useState<"gemini" | "fallback" | null>(null);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
-  // Load the Kangeyam zone dataset once, to size the supply slider sensibly.
+  // ── Core Runner ───────────────────────────────────────────────────────────
+  const runAllocation = useCallback(
+    async (supply: WaterSupply, zoneList: Area[], scenarioName?: string) => {
+      setLoading(true);
+      try {
+        const res = await api.allocate({
+          water_supply: supply,
+          areas: zoneList,
+          scenario_name: scenarioName || activeScenarioName,
+        });
+        setAllocation(res);
+        setError(null);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Failed to run allocation";
+        setError(msg);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeScenarioName]
+  );
+
+  // ── Boot Initializer ──────────────────────────────────────────────────────
   useEffect(() => {
-    fetchZones()
-      .then((z) => {
-        setZones(z);
-        if (!hasInitializedSlider) {
-          const totalSeasonal = z.reduce((s, zone) => s + zone.seasonal_demand, 0);
-          const totalEssential = z.reduce((s, zone) => s + zone.minimum_required_liters, 0);
-          // Default: comfortably between essential baseline and full demand, so
-          // the dashboard opens in "Optimized Distribution" mode with visible trade-offs.
-          setTotalSupply(Math.round((totalEssential + totalSeasonal) / 2 / 1000) * 1000);
-          setHasInitializedSlider(true);
-        }
-      })
-      .catch(() => setError("Could not reach the AquaFair backend. Is the API running on :8000?"));
+    const boot = async () => {
+      try {
+        const preset = await api.getKangeyamPreset();
+        setAreas(preset.areas);
+        setWaterSupply(preset.water_supply);
+        setMapCenter(KANGEYAM_CENTER);
+        setMapZoom(KANGEYAM_ZOOM);
+        await runAllocation(preset.water_supply, preset.areas, "Kangeyam 10-Zone");
+      } catch {
+        setError("Backend API is connecting or starting up on port 8001...");
+        setLoading(false);
+      }
+    };
+    boot();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Debounced allocation fetch whenever the supply slider moves.
-  useEffect(() => {
-    if (!hasInitializedSlider) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    setLoadingAllocation(true);
+  // ── Handlers ──────────────────────────────────────────────────────────────
 
-    debounceRef.current = setTimeout(() => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
+  // 1. Supply Slider & Presets Change
+  const handleSupplyChange = useCallback(
+    (newSupplyLiters: number) => {
+      const updatedSupply: WaterSupply = {
+        ...waterSupply,
+        daily_available_supply: newSupplyLiters,
+        current_tank_level: Math.min(newSupplyLiters, waterSupply.tank_capacity),
+      };
+      setWaterSupply(updatedSupply);
 
-      fetchAllocation(totalSupply, controller.signal)
-        .then((res) => {
-          setAllocation(res);
-          setError(null);
-        })
-        .catch((err) => {
-          if (err?.name !== "AbortError") {
-            setError("Allocation request failed. Retrying will happen on next slider move.");
-          }
-        })
-        .finally(() => setLoadingAllocation(false));
-    }, 300);
-
-    return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [totalSupply, hasInitializedSlider]);
-
-  const totalEssentialDemand = useMemo(
-    () => zones.reduce((s, z) => s + z.minimum_required_liters, 0),
-    [zones]
-  );
-  const totalSeasonalDemand = useMemo(
-    () => zones.reduce((s, z) => s + z.seasonal_demand, 0),
-    [zones]
-  );
-  const sliderMax = useMemo(
-    () => Math.max(Math.ceil((totalSeasonalDemand * 1.3) / 10000) * 10000, 100000),
-    [totalSeasonalDemand]
-  );
-  const sliderFillPct = sliderMax > 0 ? (totalSupply / sliderMax) * 100 : 0;
-
-  const chartData = useMemo(
-    () =>
-      (allocation?.zones ?? []).map((z) => ({
-        name: z.area_id,
-        fullName: z.name,
-        Demand: z.seasonal_demand,
-        Allocated: z.allocated_liters,
-      })),
-    [allocation]
+      debounceRef.current = setTimeout(() => {
+        runAllocation(updatedSupply, areas, "Supply Control Adjustment");
+      }, 250);
+    },
+    [waterSupply, areas, runAllocation]
   );
 
-  const handleZoneClick = useCallback(
-    async (zone: ZoneAllocationResult) => {
-      setSelectedZone(zone);
-      setModalOpen(true);
+  // 2. Load Kangeyam Preset Button (1-Click)
+  const handleLoadKangeyam = useCallback(async () => {
+    if (loadingPreset) return;
+    setLoadingPreset(true);
+    setError(null);
+    try {
+      const preset = await api.getKangeyamPreset();
+      setAreas(preset.areas);
+      setWaterSupply(preset.water_supply);
+      setMapCenter(KANGEYAM_CENTER);
+      setMapZoom(KANGEYAM_ZOOM);
+      setActiveScenarioName("Kangeyam 10-Zone");
+      await runAllocation(preset.water_supply, preset.areas, "Kangeyam 10-Zone");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to load Kangeyam preset";
+      setError(msg);
+    } finally {
+      setLoadingPreset(false);
+    }
+  }, [loadingPreset, runAllocation]);
+
+  // 3. Custom Input Save & Run
+  const handleSaveAndRunCustom = useCallback(
+    async (payload: { water_supply: WaterSupply; areas: Area[] }) => {
+      setAreas(payload.areas);
+      setWaterSupply(payload.water_supply);
+      setActiveScenarioName(`Custom Scenario (${payload.areas.length} Zones)`);
+
+      // Re-center map to centroid of custom zones
+      if (payload.areas.length > 0) {
+        const avgLat = payload.areas.reduce((s, a) => s + a.lat, 0) / payload.areas.length;
+        const avgLng = payload.areas.reduce((s, a) => s + a.lng, 0) / payload.areas.length;
+        setMapCenter([avgLat, avgLng]);
+        setMapZoom(13);
+      }
+
+      await runAllocation(
+        payload.water_supply,
+        payload.areas,
+        `Custom Scenario (${payload.areas.length} Zones)`
+      );
+    },
+    [runAllocation]
+  );
+
+  // 4. Crisis Simulator Trigger
+  const handleTriggerCrisisScenario = useCallback(
+    async (scenario: CrisisScenarioPayload) => {
+      setAreas(scenario.areas);
+      setWaterSupply(scenario.supply);
+      setActiveScenarioName(scenario.name);
+      setCrisisModalOpen(false);
+
+      await runAllocation(scenario.supply, scenario.areas, scenario.name);
+    },
+    [runAllocation]
+  );
+
+  // 5. Zone Explain Click
+  const handleExplainZone = useCallback(
+    async (zone: AllocationResult) => {
+      setSelectedZoneForExplain(zone);
+      setExplainModalOpen(true);
       setExplanation(null);
       setExplanationSource(null);
       setExplanationLoading(true);
+
       try {
-        const res = await fetchExplanation({
-          area_id: zone.area_id,
+        const res = await api.explain(zone.area_id, {
           name: zone.name,
           priority_level: zone.priority_level,
-          population: zone.population,
-          minimum_required_liters: zone.minimum_required_liters,
-          seasonal_demand: zone.seasonal_demand,
-          allocated_liters: zone.allocated_liters,
+          minimum_essential: zone.minimum_essential,
+          expected_demand: zone.expected_demand,
+          allocated_amount: zone.allocated_amount,
           fulfillment_ratio: zone.fulfillment_ratio,
-          status: zone.status,
-          mode: allocation?.mode ?? "optimized",
-          total_supply: allocation?.total_supply ?? totalSupply,
-          total_seasonal_demand: allocation?.total_seasonal_demand ?? totalSeasonalDemand,
-          jains_fairness_index: allocation?.jains_fairness_index ?? 1,
+          shortage: zone.shortage,
+          is_emergency_cut: zone.is_emergency_cut,
         });
         setExplanation(res.explanation);
         setExplanationSource(res.source);
       } catch {
         setExplanation(
-          `${zone.name} received ${zone.allocated_liters.toLocaleString()} L (${Math.round(
-            zone.fulfillment_ratio * 100
-          )}% of demand) based on its priority level and the current supply mode. The explainability service is temporarily unreachable.`
+          `${zone.name} received ${Math.round(zone.allocated_amount).toLocaleString()} L ` +
+            `(${Math.round(zone.fulfillment_ratio * 100)}% of demand) ` +
+            `prioritizing essential medical and drinking baselines during municipal rationing.`
         );
         setExplanationSource("fallback");
       } finally {
         setExplanationLoading(false);
       }
     },
-    [allocation, totalSupply, totalSeasonalDemand]
+    []
   );
 
-  const isEmergency = allocation?.mode === "emergency_shortage";
+  // ── Derived Variables ─────────────────────────────────────────────────────
+  const metrics = allocation?.metrics ?? null;
+  const allocations = allocation?.allocations ?? [];
+  const isEmergency = metrics?.mode === "EMERGENCY_SHORTAGE";
 
   return (
-    <main className="min-h-screen px-4 py-6 md:px-8 md:py-8">
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-        className="mx-auto flex max-w-7xl flex-col gap-6"
-      >
-        {/* ---------------------------------------------------------------- */}
-        {/* Header / system status                                          */}
-        {/* ---------------------------------------------------------------- */}
-        <motion.header variants={sectionVariants} className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.3em] text-aqua">
-                <Waves size={14} />
-                AquaFair Command Center
-              </div>
-              <h1 className="mt-1 font-display text-2xl font-semibold text-white md:text-3xl">
-                Kangeyam Smart Water Grid
-              </h1>
+    <ImmersiveScrollWater>
+      <main className="min-h-screen p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] mx-auto">
+        {/* ── 1. Top Header ─────────────────────────────────────────────── */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+          {/* Left: Brand / Title */}
+          <div className="flex items-center gap-3.5">
+            <div className="p-2.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.25)]">
+              <Droplets className="w-6 h-6" />
             </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-abyss-panel px-3 py-1.5 font-mono text-[11px] text-slate-300">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-aqua opacity-60" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-aqua" />
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white font-display">
+                  AquaFair
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  Kangeyam 10-Zone
                 </span>
-                LIVE
-                <Radio size={12} className="text-slate-500" />
               </div>
-              {allocation && (
-                <div className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-abyss-panel px-3 py-1.5 font-mono text-[11px] text-slate-400 md:flex">
-                  Updated {new Date(allocation.generated_at).toLocaleTimeString()}
-                </div>
-              )}
+              <p className="text-xs text-slate-400 font-medium">
+                Algorithmic Water Distribution &amp; Optimization System
+              </p>
             </div>
           </div>
 
-          {/* Alert banner */}
-          <motion.div
-            key={isEmergency ? "emergency" : "optimized"}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`flex items-center gap-3 rounded-lg border px-4 py-3 font-mono text-sm ${
-              isEmergency
-                ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
-                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-            }`}
-          >
-            {isEmergency ? (
-              <motion.span
-                animate={{ opacity: [1, 0.4, 1] }}
-                transition={{ duration: 1.2, repeat: Infinity }}
-              >
-                <AlertTriangle size={18} />
-              </motion.span>
-            ) : (
-              <ShieldCheck size={18} />
-            )}
+          {/* Right: Badges & Crisis Simulator Button */}
+          <div className="flex items-center gap-3">
+            {/* Mode Badge */}
+            <div
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                isEmergency
+                  ? "bg-rose-500/20 text-rose-400 border-rose-500/40 shadow-[0_0_15px_rgba(244,63,94,0.3)] animate-pulse"
+                  : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isEmergency ? "bg-rose-400 animate-ping" : "bg-emerald-400"
+                }`}
+              />
+              <span>{isEmergency ? "EMERGENCY SHORTAGE" : "NORMAL"}</span>
+            </div>
+
+            {/* Live Telemetry Badge */}
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
+              <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+              <span>LIVE</span>
+            </div>
+
+            {/* Simulate Crisis Button */}
+            <button
+              onClick={() => setCrisisModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 hover:text-rose-200 shadow-[0_0_15px_rgba(244,63,94,0.15)] transition-all cursor-pointer"
+            >
+              <Flame className="w-3.5 h-3.5 text-rose-400" />
+              <span>Simulate Crisis</span>
+            </button>
+          </div>
+        </header>
+
+        {/* ── 2. Scenario Control Action Bar ────────────────────────────── */}
+        <div className="glass-card py-3 px-5 flex flex-wrap items-center justify-between gap-4 border border-slate-700/60 shadow-lg">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+            <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
             <span>
-              {isEmergency
-                ? "EMERGENCY SHORTAGE MODE — Supply is below citywide essential demand. Distribution is proportional to priority × population."
-                : "OPTIMIZED DISTRIBUTION — Essential baselines are covered; remaining supply is allocated by weighted-priority optimization."}
+              <strong className="text-white font-bold">Scenario Control:</strong>{" "}
+              Switch between Kangeyam preset and custom multi-zone input
             </span>
-          </motion.div>
+          </div>
 
-          {error && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 font-mono text-xs text-amber-200">
-              {error}
-            </div>
-          )}
-        </motion.header>
+          <div className="flex items-center gap-3">
+            {/* Button 1: Load 10 Kangeyam Zones */}
+            <button
+              id="btn-load-kangeyam"
+              onClick={handleLoadKangeyam}
+              disabled={loadingPreset}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-cyan-300 hover:text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.1)] transition-all cursor-pointer disabled:opacity-50"
+            >
+              <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{loadingPreset ? "Loading…" : "📍 Load 10 Kangeyam Zones"}</span>
+            </button>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Main grid: supply control + tank | KPIs + chart                  */}
-        {/* ---------------------------------------------------------------- */}
-        <div className="grid grid-cols-12 gap-6">
-          {/* Left column — supply slider + liquid tank */}
-          <motion.section
-            variants={sectionVariants}
-            className="instrument-panel col-span-12 flex flex-col items-center gap-6 rounded-xl p-5 lg:col-span-4"
-          >
-            <div className="flex w-full items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-slate-400">
-              <Sliders size={13} className="text-aqua" />
-              Daily Available Supply
-            </div>
-
-            <div className="flex w-full flex-col gap-3">
-              <div className="flex items-baseline justify-between font-mono">
-                <span className="text-2xl font-semibold text-white">
-                  <AnimatedNumber value={totalSupply} suffix=" L" />
-                </span>
-                <span className="text-[11px] text-slate-500">max {sliderMax.toLocaleString()} L</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={sliderMax}
-                step={1000}
-                value={totalSupply}
-                onChange={(e) => setTotalSupply(Number(e.target.value))}
-                className="aqua-slider w-full"
-                style={{ ["--fill" as any]: `${sliderFillPct}%` }}
-                aria-label="Daily available supply in liters"
-              />
-              <div className="flex justify-between font-mono text-[10px] text-slate-500">
-                <span>0 L</span>
-                <span className="text-amberSignal">
-                  Essential {Math.round(totalEssentialDemand).toLocaleString()} L
-                </span>
-                <span className="text-aqua-bright">
-                  Full demand {Math.round(totalSeasonalDemand).toLocaleString()} L
-                </span>
-              </div>
-            </div>
-
-            <LiquidTank
-              capacity={Math.max(totalSeasonalDemand, totalSupply, 1)}
-              currentLevel={totalSupply}
-              label="Reservoir vs. Full Demand"
-            />
-          </motion.section>
-
-          {/* Middle column — KPI odometers + demand vs allocated chart */}
-          <motion.section variants={sectionVariants} className="col-span-12 flex flex-col gap-6 lg:col-span-8">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <KpiCard
-                icon={<Droplets size={13} className="text-aqua" />}
-                label="Total Supply"
-                value={allocation?.total_supply ?? totalSupply}
-                suffix=" L"
-              />
-              <KpiCard
-                icon={<Gauge size={13} className="text-amberSignal" />}
-                label="Total Demand"
-                value={allocation?.total_seasonal_demand ?? totalSeasonalDemand}
-                suffix=" L"
-              />
-              <KpiCard
-                icon={<Activity size={13} className={fairnessAccent(allocation?.jains_fairness_index ?? 1)} />}
-                label="Jain's Fairness Index"
-                value={allocation?.jains_fairness_index ?? 1}
-                decimals={3}
-                accentClass={fairnessAccent(allocation?.jains_fairness_index ?? 1)}
-              />
-            </div>
-
-            <div className="instrument-panel rounded-xl p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                  Demand vs. Allocated by Zone
-                </div>
-                {loadingAllocation && (
-                  <span className="font-mono text-[10px] text-aqua animate-pulse">recalculating…</span>
-                )}
-              </div>
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={chartData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e2f42" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fill: "#7c93ac", fontSize: 11 }} axisLine={{ stroke: "#1e2f42" }} tickLine={false} />
-                  <YAxis
-                    tick={{ fill: "#7c93ac", fontSize: 11 }}
-                    axisLine={{ stroke: "#1e2f42" }}
-                    tickLine={false}
-                    tickFormatter={(v) => `${Math.round(v / 1000)}k`}
-                  />
-                  <RechartsTooltip content={<CustomBarTooltip />} cursor={{ fill: "rgba(47,211,192,0.06)" }} />
-                  <Legend wrapperStyle={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "#7c93ac" }} />
-                  <Bar dataKey="Demand" fill="#3e5771" radius={[3, 3, 0, 0]} />
-                  <Bar dataKey="Allocated" fill="#2fd3c0" radius={[3, 3, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </motion.section>
+            {/* Button 2: Custom Input & Edit Data */}
+            <button
+              id="btn-custom-input"
+              onClick={() => setCustomModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-[0_0_20px_rgba(34,211,238,0.3)] transition-all cursor-pointer"
+            >
+              <PenLine className="w-3.5 h-3.5" />
+              <span>✏️ Custom Input &amp; Edit Data</span>
+            </button>
+          </div>
         </div>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Bottom — live zone map                                           */}
-        {/* ---------------------------------------------------------------- */}
-        <motion.section variants={sectionVariants} className="instrument-panel rounded-xl p-3">
-          <div className="mb-3 flex items-center gap-2 px-2 text-[11px] font-mono uppercase tracking-wider text-slate-400">
-            <Radio size={13} className="text-aqua" />
-            Live Zone Map — click a zone for its AI explanation
+        {/* ── Error Banner ──────────────────────────────────────────────── */}
+        {error && (
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 flex items-center justify-between">
+            <span>⚠️ {error}</span>
+            <button
+              onClick={() => setError(null)}
+              className="text-slate-400 hover:text-white text-xs underline cursor-pointer ml-4"
+            >
+              Dismiss
+            </button>
           </div>
-          <div className="h-[440px] w-full">
-            <LiveZoneMap
-              zones={allocation?.zones ?? []}
-              onZoneClick={handleZoneClick}
-              selectedAreaId={selectedZone?.area_id}
+        )}
+
+        {/* ── 3. Control & Metric Cards Grid ────────────────────────────── */}
+        <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
+          {/* Card 1: Municipal Reservoir Tank (lg:col-span-3) */}
+          <div className="lg:col-span-3">
+            <LiquidTank
+              capacity={waterSupply.tank_capacity}
+              currentLevel={waterSupply.daily_available_supply}
+              label="MUNICIPAL RESERVOIR"
             />
           </div>
-        </motion.section>
-      </motion.div>
 
-      <ExplainModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        zone={selectedZone}
-        explanation={explanation}
-        isLoading={explanationLoading}
-        source={explanationSource}
-      />
-    </main>
+          {/* Card 2: Supply Control (lg:col-span-4) */}
+          <div className="lg:col-span-4">
+            <SupplyControl
+              supply={waterSupply.daily_available_supply}
+              onSupplyChange={handleSupplyChange}
+            />
+          </div>
+
+          {/* Card 3: 4 Metric Overview Cards (lg:col-span-5 in 2x2 grid) */}
+          <div className="lg:col-span-5">
+            <MetricsOverview metrics={metrics} loading={loading} />
+          </div>
+        </section>
+
+        {/* ── 4. Live Zone Distribution Map ─────────────────────────────── */}
+        <section className="glass-card p-5 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-cyan-400" />
+              <h2 className="text-xs font-black tracking-wider text-white uppercase">
+                LIVE ZONE DISTRIBUTION MAP
+              </h2>
+            </div>
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              OPENSTREETMAP LIVE · KANGEYAM
+            </span>
+          </div>
+
+          <div className="h-[460px] w-full rounded-xl overflow-hidden border border-slate-700/60 shadow-inner">
+            <LiveZoneMap
+              zones={allocations}
+              onZoneClick={handleExplainZone}
+              selectedAreaId={selectedZoneForExplain?.area_id}
+              mapCenter={mapCenter}
+              mapZoom={mapZoom}
+            />
+          </div>
+        </section>
+
+        {/* ── 5. Municipal Operations & Compliance Center (Req 6 & 7) ──── */}
+        <section>
+          <AlertsAndHistory
+            systemMetrics={metrics}
+            allocations={allocations}
+          />
+        </section>
+
+        {/* ── 6. Zone Allocations Grid (10 Zones) ───────────────────────── */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-cyan-400" />
+              <h2 className="text-sm font-black tracking-wider text-white uppercase font-display">
+                ZONE ALLOCATIONS ({allocations.length} ZONES)
+              </h2>
+            </div>
+
+            <div className="text-xs font-mono text-cyan-400/90 bg-cyan-950/40 border border-cyan-500/20 px-3 py-1 rounded-full">
+              Schedule: {waterSupply.distribution_schedule || "Daily 05:30 - 09:30 & 16:30 - 18:30 (Morning/Evening Shifts)"}
+            </div>
+          </div>
+
+          <ZoneGrid
+            allocations={allocations}
+            loading={loading}
+            onExplain={handleExplainZone}
+          />
+        </section>
+
+        {/* ── Modals & Drawers ──────────────────────────────────────────── */}
+
+        {/* Custom Input Modal */}
+        {customModalOpen && (
+          <CustomInputModal
+            isOpen={customModalOpen}
+            onClose={() => setCustomModalOpen(false)}
+            initialSupply={waterSupply}
+            initialAreas={areas}
+            onSaveAndRun={handleSaveAndRunCustom}
+          />
+        )}
+
+        {/* Crisis Simulator Modal */}
+        {crisisModalOpen && (
+          <div className="modal-overlay" onClick={() => setCrisisModalOpen(false)}>
+            <div
+              className="modal-content max-w-4xl max-h-[85vh] overflow-y-auto p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-400">
+                    <Flame className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white">
+                      Emergency Crisis &amp; Edge-Case Simulator
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Test algorithmic stability against droughts, surges, pipe ruptures and telemetry loss
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setCrisisModalOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <CrisisSimulator
+                onTriggerScenario={handleTriggerCrisisScenario}
+                onResetBaseline={handleLoadKangeyam}
+                activeScenarioName={activeScenarioName}
+                isEmergencyMode={isEmergency}
+                baseAreas={areas}
+                baseSupply={waterSupply}
+                loading={loading}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* AI Explain Modal */}
+        <ExplainModal
+          isOpen={explainModalOpen}
+          onClose={() => setExplainModalOpen(false)}
+          zone={selectedZoneForExplain}
+          explanation={explanation}
+          isLoading={explanationLoading}
+          source={explanationSource}
+        />
+      </main>
+    </ImmersiveScrollWater>
   );
 }

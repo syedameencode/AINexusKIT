@@ -2,7 +2,7 @@
 
 import React, { ReactNode } from "react";
 import { useScroll, useTransform, motion } from "framer-motion";
-import { ChevronDown, Droplets, Gauge, ShieldCheck, Sparkles, Waves } from "lucide-react";
+import { ChevronDown, Droplets, Waves } from "lucide-react";
 
 interface ImmersiveScrollWaterProps {
   children: ReactNode;
@@ -15,7 +15,7 @@ export default function ImmersiveScrollWater({
   const { scrollYProgress } = useScroll();
 
   // 2. Scroll Transforms
-  // Water Y-axis draining drop: drops down from 0% to 100% over first 42% of scroll
+  // Water Y-axis draining drop: drops down from 0% to 100% over first 45% of scroll
   const waterY = useTransform(scrollYProgress, [0, 0.42], ["0%", "100%"]);
   
   // Water evaporation opacity: smoothly dissolves as bottom drains
@@ -29,7 +29,7 @@ export default function ImmersiveScrollWater({
   const bgColor = useTransform(
     scrollYProgress,
     [0.25, 0.6],
-    ["#0b1120", "#131f37"]
+    ["#070d18", "#0b1222"]
   );
 
   // Hero section fade-out & lift as user scrolls
@@ -38,7 +38,7 @@ export default function ImmersiveScrollWater({
 
   const handleScrollDown = () => {
     window.scrollTo({
-      top: window.innerHeight * 0.88,
+      top: window.innerHeight * 0.95,
       behavior: "smooth",
     });
   };
@@ -46,7 +46,7 @@ export default function ImmersiveScrollWater({
   return (
     <motion.div
       style={{ backgroundColor: bgColor }}
-      className="relative min-h-[200vh] w-full text-slate-100 selection:bg-cyan-500/30 overflow-x-hidden"
+      className="relative min-h-[160vh] w-full text-slate-100 selection:bg-cyan-500/30 overflow-x-hidden"
     >
       {/* ── 1. The Hook: Fullscreen Hero Section (Foreground) ── */}
       <motion.section
@@ -66,7 +66,7 @@ export default function ImmersiveScrollWater({
         </div>
 
         {/* Title */}
-        <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight max-w-4xl mb-4">
+        <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight max-w-4xl mb-4 font-display">
           <span className="text-white drop-shadow-lg">
             AquaFair
           </span>
@@ -288,7 +288,7 @@ export default function ImmersiveScrollWater({
           scale: dashScale,
           opacity: dashOpacity,
         }}
-        className="relative z-10 w-full transition-shadow duration-500"
+        className="relative z-20 w-full transition-shadow duration-500"
       >
         {children}
       </motion.div>

@@ -1,6 +1,4 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
 :root {
   color-scheme: dark;
@@ -11,93 +9,275 @@
 
 html,
 body {
-  background-color: #0a1420;
-  color: #e7eef5;
+  background-color: #070d18;
+  color: #e2e8f0;
+  min-height: 100vh;
+  font-family: var(--font-body), system-ui, -apple-system, sans-serif;
 }
 
 body {
-  font-family: var(--font-body), ui-sans-serif, sans-serif;
-  background-image:
-    linear-gradient(rgba(47, 211, 192, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(47, 211, 192, 0.035) 1px, transparent 1px);
-  background-size: 42px 42px;
+  background-image: 
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(14, 165, 233, 0.12), transparent),
+    radial-gradient(circle at 90% 10%, rgba(99, 102, 241, 0.08), transparent 40%),
+    radial-gradient(circle at 10% 90%, rgba(14, 165, 233, 0.06), transparent 40%);
   background-attachment: fixed;
 }
 
-::selection {
-  background: rgba(47, 211, 192, 0.35);
-  color: #ffffff;
+/* Glass Card */
+.glass-card {
+  background: rgba(11, 20, 35, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(56, 189, 248, 0.14);
+  border-radius: 1rem;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+  transition: all 0.25s ease;
 }
 
-/* Slim instrumentation-style scrollbar */
+.glass-card:hover {
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+/* Modal Overlay & Content */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 7, 18, 0.85);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 1rem;
+}
+
+.modal-content {
+  background: #0b1526;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 1.25rem;
+  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 0 35px rgba(34, 211, 238, 0.18);
+  width: 100%;
+}
+
+/* Priority Badges */
+.priority-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.375rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-family: var(--font-mono);
+}
+
+.priority-5 {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.priority-4 {
+  background: rgba(249, 115, 22, 0.18);
+  color: #fb923c;
+  border: 1px solid rgba(249, 115, 22, 0.35);
+}
+
+.priority-3 {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.priority-2 {
+  background: rgba(59, 130, 246, 0.18);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.priority-1 {
+  background: rgba(148, 163, 184, 0.18);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+/* Fulfillment Bar */
+.fulfillment-bar {
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.8);
+  overflow: hidden;
+  position: relative;
+}
+
+.fulfillment-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Shimmer */
+@keyframes shimmer {
+  0% { opacity: 0.4; }
+  50% { opacity: 0.85; }
+  100% { opacity: 0.4; }
+}
+
+.shimmer {
+  animation: shimmer 1.8s infinite ease-in-out;
+  background: rgba(30, 41, 59, 0.4);
+}
+
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #070d18;
 }
 ::-webkit-scrollbar-thumb {
-  background: #223349;
+  background: #1e293b;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2fd3c0;
+  background: #38bdf8;
 }
 
-/* Range slider — styled to look like a physical throttle control */
-input[type="range"].aqua-slider {
+/* Range slider */
+input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #2fd3c0 var(--fill, 50%), #1e2f42 var(--fill, 50%));
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  background: #1e293b;
   outline: none;
-}
-input[type="range"].aqua-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: #e7eef5;
-  border: 3px solid #2fd3c0;
-  cursor: pointer;
-  box-shadow: 0 0 0 4px rgba(47, 211, 192, 0.15);
-}
-input[type="range"].aqua-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: #e7eef5;
-  border: 3px solid #2fd3c0;
   cursor: pointer;
 }
 
-/* Corner tick "instrument bezel" utility used across panels */
-.instrument-panel {
-  position: relative;
-  border: 1px solid #1e2f42;
-  background: #0f1b2e;
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #22d3ee;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.7);
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
 }
-.instrument-panel::before,
-.instrument-panel::after {
-  content: "";
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-color: rgba(47, 211, 192, 0.45);
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.95);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #22d3ee;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.7);
+  cursor: pointer;
+}
+
+/* ── Water Physics Animations for Opening Screen ─────────────── */
+@keyframes waveFlow1 {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(-25%) translateY(6px); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes waveFlow2 {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(-25%) translateY(-8px); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes waveFlow3 {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(-25%) translateY(4px); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes waveFoamFlow {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(-25%) translateY(6px); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-wave-realistic-1 {
+  animation: waveFlow1 12s cubic-bezier(0.36, 0, 0.66, -0.56) infinite alternate;
+}
+
+.animate-wave-realistic-2 {
+  animation: waveFlow2 18s ease-in-out infinite alternate;
+}
+
+.animate-wave-realistic-3 {
+  animation: waveFlow3 24s ease-in-out infinite alternate;
+}
+
+.animate-wave-foam {
+  animation: waveFoamFlow 12s cubic-bezier(0.36, 0, 0.66, -0.56) infinite alternate;
+}
+
+@keyframes causticsShift {
+  0% { opacity: 0.35; transform: scale(1) translate(0, 0); }
+  50% { opacity: 0.65; transform: scale(1.08) translate(12px, -8px); }
+  100% { opacity: 0.35; transform: scale(1) translate(0, 0); }
+}
+
+.underwater-caustics {
+  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.15), transparent 70%),
+              radial-gradient(circle at 20% 30%, rgba(34, 211, 238, 0.12), transparent 50%),
+              radial-gradient(circle at 80% 70%, rgba(2, 132, 199, 0.18), transparent 60%);
+  filter: blur(25px);
+  animation: causticsShift 8s ease-in-out infinite;
+}
+
+@keyframes sunrayShimmer {
+  0%, 100% { opacity: 0.15; transform: rotate(-15deg) scaleX(1); }
+  50% { opacity: 0.45; transform: rotate(-12deg) scaleX(1.3); }
+}
+
+.sunray-beam {
+  background: linear-gradient(180deg, rgba(224, 242, 254, 0.45) 0%, rgba(56, 189, 248, 0.08) 60%, transparent 100%);
+  filter: blur(16px);
+  transform-origin: top center;
+  animation: sunrayShimmer 9s ease-in-out infinite;
   pointer-events: none;
 }
-.instrument-panel::before {
-  top: -1px;
-  left: -1px;
-  border-top: 1px solid;
-  border-left: 1px solid;
+
+@keyframes bubbleFloat {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-90vh) scale(1.2);
+    opacity: 0;
+  }
 }
-.instrument-panel::after {
-  bottom: -1px;
-  right: -1px;
-  border-bottom: 1px solid;
-  border-right: 1px solid;
+
+.glass-bubble {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.85), rgba(56, 189, 248, 0.25) 60%, rgba(2, 132, 199, 0.45) 100%);
+  box-shadow: inset -2px -2px 6px rgba(0, 0, 0, 0.3), 0 0 12px rgba(56, 189, 248, 0.5);
+  animation: bubbleFloat var(--bubble-duration, 7s) ease-in infinite;
+  animation-delay: var(--bubble-delay, 0s);
+  pointer-events: none;
 }
